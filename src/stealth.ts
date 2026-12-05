@@ -150,15 +150,52 @@ export async function isTurnstileCheckboxVisible(page: Page): Promise<boolean> {
   return Boolean(await findVisibleTurnstileCheckbox(page));
 }
 
+const frameFirstSeenAt = new WeakMap<Frame, number>();
+
 export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: WeakMap<Frame, string>): Promise<boolean> {
   try {
     const match = await findVisibleTurnstileCheckbox(page, clickedFrames);
-    if (!match) return false;
+    if (match) {
+      await page.bringToFront().catch(() => {});
+      await match.checkbox.click({ timeout: 1500 });
+      clickedFrames?.set(match.frame, match.url);
+      logInfo('Clicked visible Turnstile checkbox', { frameHost: new URL(match.url).hostname });
+      return true;
+    }
 
-    await match.checkbox.click({ timeout: 1500 });
-    clickedFrames?.set(match.frame, match.url);
-    logInfo('Clicked visible Turnstile checkbox', { frameHost: new URL(match.url).hostname });
-    return true;
+    // Fallback for closed-shadow-root Turnstile frames where inner checkbox selectors report count=0.
+    const now = Date.now();
+    for (const frame of page.frames()) {
+      const url = frame.url();
+      if (!url.startsWith('http') || clickedFrames?.get(frame) === url) continue;
+      const { hostname, pathname } = new URL(url);
+      if (hostname !== 'challenges.cloudflare.com' && !pathname.startsWith('/cdn-cgi/challenge-platform/')) continue;
+
+      let firstSeen = frameFirstSeenAt.get(frame);
+      if (!firstSeen) {
+        firstSeen = now;
+        frameFirstSeenAt.set(frame, firstSeen);
+      }
+      // Wait for initial Turnstile spinner to settle into the interactive checkbox.
+      if (now - firstSeen < 3500) continue;
+
+      const bodyBox = await frame.locator('body').boundingBox().catch(() => null);
+      if (!bodyBox || bodyBox.width < 100 || bodyBox.height < 30) continue;
+
+      const targetX = bodyBox.x + 28;
+      const targetY = bodyBox.y + bodyBox.height / 2;
+      await page.bringToFront().catch(() => {});
+      await simulateHumanMouseMove(page, targetX, targetY);
+      await new Promise((r) => setTimeout(r, 80 + Math.random() * 60));
+      await page.mouse.down();
+      await new Promise((r) => setTimeout(r, 70 + Math.random() * 50));
+      await page.mouse.up();
+      clickedFrames?.set(frame, url);
+      logInfo('Clicked Turnstile checkbox via frame bodyBox fallback', { frameHost: hostname });
+      return true;
+    }
+
+    return false;
   } catch {
     return false;
   }
