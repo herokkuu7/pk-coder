@@ -111,13 +111,11 @@ export async function isTurnstileCheckboxVisible(page: Page): Promise<boolean> {
 }
 
 const frameFirstSeenAt = new WeakMap<Frame, number>();
-let lastDiagAt = 0;
 
 export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: WeakMap<Frame, string>): Promise<boolean> {
   try {
     const match = await findVisibleTurnstileCheckbox(page, clickedFrames);
     if (match) {
-      await page.bringToFront().catch(() => {});
       await match.checkbox.click({ timeout: 1500 });
       clickedFrames?.set(match.frame, match.url);
       logInfo('Clicked visible Turnstile checkbox', { frameHost: new URL(match.url).hostname });
@@ -125,22 +123,7 @@ export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: 
     }
 
     const now = Date.now();
-    const frames = page.frames();
-    if (now - lastDiagAt >= 5000) {
-      lastDiagAt = now;
-      const title = await page.title().catch(() => '');
-      const cfInfos = [];
-      for (const f of frames) {
-        const u = f.url();
-        if (u.includes('cloudflare') || u.includes('challenge-platform')) {
-          const box = await f.locator('body').boundingBox({ timeout: 500 }).catch(() => null);
-          cfInfos.push({ url: u.slice(0, 120), box });
-        }
-      }
-      logInfo('Turnstile poll diag', { title, frameCount: frames.length, cfInfos });
-    }
-
-    for (const frame of frames) {
+    for (const frame of page.frames()) {
       const url = frame.url();
       if (!url.startsWith('http') || clickedFrames?.get(frame) === url) continue;
       const { hostname, pathname } = new URL(url);
@@ -158,7 +141,6 @@ export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: 
 
       const targetX = bodyBox.x + 28;
       const targetY = bodyBox.y + bodyBox.height / 2;
-      await page.bringToFront().catch(() => {});
       await simulateHumanMouseMove(page, targetX, targetY);
       await new Promise((r) => setTimeout(r, 80 + Math.random() * 60));
       await page.mouse.down();
