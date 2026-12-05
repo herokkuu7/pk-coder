@@ -9,8 +9,7 @@ const RENDER_CHROMIUM_ARGS = [
   '--disable-gpu',
   '--in-process-gpu',
   '--no-zygote',
-  '--renderer-process-limit=1',
-  '--js-flags=--max-old-space-size=96 --max-semi-space-size=4',
+  '--js-flags=--max-old-space-size=160',
 ];
 const containerChromium = process.platform === 'linux' && process.env.CPSOLVER_CONTAINER_CHROMIUM === 'true';
 
@@ -46,10 +45,6 @@ export class BrowserManager {
     return this.browserRestarts;
   }
 
-  /**
-   * Returns an active Chromium browser instance, launching one if necessary.
-   * Ensures that if browser recycling is currently underway, callers await completion.
-   */
   public async ensureBrowser(): Promise<Browser> {
     if (this.closed) {
       throw new Error('BrowserManager is closed');
@@ -64,7 +59,6 @@ export class BrowserManager {
     return this.getOrLaunchBrowser();
   }
 
-  // Recycling owns the lifecycle gate and must not wait on itself.
   private async getOrLaunchBrowser(): Promise<Browser> {
     if (this.closed) {
       throw new Error('BrowserManager is closed');
@@ -151,10 +145,6 @@ export class BrowserManager {
     return display.name;
   }
 
-  /**
-   * Creates an ephemeral, stealth-instrumented BrowserContext with optional proxy routing.
-   * Configures lightweight resource blocking to conserve memory on 512MB RAM instances.
-   */
   public async createContext(proxyConfig?: ProxyConfig, overrideUserAgent?: string, proxyLoopback = false): Promise<BrowserContext> {
     if (this.closed) {
       throw new Error('BrowserManager is closed');
@@ -199,16 +189,11 @@ export class BrowserManager {
       userAgent,
     });
 
-    // 1. Inject anti-fingerprinting & stealth masks
     await applyStealthScripts(context);
 
     return context;
   }
 
-  /**
-   * Increments the solve counter and recycles the browser process if thresholds are reached
-   * and no active solves are currently using the browser.
-   */
   public async notifySolveCompleted(activeCount = 0): Promise<void> {
     if (this.closed || !this.isAlive) return;
     this.solvesCount++;
@@ -225,15 +210,10 @@ export class BrowserManager {
         maxRssMb: config.maxRssMb,
       });
 
-      // Any new context waits for recycling through ensureBrowser. A completed
-      // solve can return its result while Chromium is being replaced.
       void this.recycle();
     }
   }
 
-  /**
-   * Gracefully and safely restarts the Chromium instance under a mutex.
-   */
   public async recycle(): Promise<void> {
     if (this.closed) return;
     if (this.recyclingPromise) {
@@ -267,9 +247,6 @@ export class BrowserManager {
     return this.recyclingPromise;
   }
 
-  /**
-   * Process shutdown handler.
-   */
   public async close(): Promise<void> {
     this.closed = true;
     if (this.recyclingPromise) {
