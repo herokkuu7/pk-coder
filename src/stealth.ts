@@ -133,7 +133,7 @@ export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: 
       for (const f of frames) {
         const u = f.url();
         if (u.includes('cloudflare') || u.includes('challenge-platform')) {
-          const box = await f.locator('body').boundingBox().catch(() => null);
+          const box = await f.locator('body').boundingBox({ timeout: 500 }).catch(() => null);
           cfInfos.push({ url: u.slice(0, 120), box });
         }
       }
@@ -153,7 +153,7 @@ export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: 
       }
       if (now - firstSeen < 3500) continue;
 
-      const bodyBox = await frame.locator('body').boundingBox().catch(() => null);
+      const bodyBox = await frame.locator('body').boundingBox({ timeout: 500 }).catch(() => null);
       if (!bodyBox || bodyBox.width < 100 || bodyBox.height < 30) continue;
 
       const targetX = bodyBox.x + 28;
