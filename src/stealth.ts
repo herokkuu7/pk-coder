@@ -134,17 +134,18 @@ export async function interactWithTurnstileCheckbox(page: Page, clickedFrames?: 
         firstSeen = now;
         frameFirstSeenAt.set(frame, firstSeen);
       }
-      if (now - firstSeen < 3500) continue;
+      if (now - firstSeen < 2500) continue;
 
       const bodyBox = await frame.locator('body').boundingBox({ timeout: 500 }).catch(() => null);
       if (!bodyBox || bodyBox.width < 100 || bodyBox.height < 30) continue;
 
       const targetX = bodyBox.x + 28;
       const targetY = bodyBox.y + bodyBox.height / 2;
-      await simulateHumanMouseMove(page, targetX, targetY);
-      await new Promise((r) => setTimeout(r, 80 + Math.random() * 60));
+      logInfo('Turnstile bodyBox found, clicking', { frameHost: hostname, targetX, targetY });
+      await page.mouse.move(targetX, targetY, { steps: 4 });
+      await new Promise((r) => setTimeout(r, 70));
       await page.mouse.down();
-      await new Promise((r) => setTimeout(r, 70 + Math.random() * 50));
+      await new Promise((r) => setTimeout(r, 70));
       await page.mouse.up();
       clickedFrames?.set(frame, url);
       logInfo('Clicked Turnstile checkbox via frame bodyBox fallback', { frameHost: hostname });
